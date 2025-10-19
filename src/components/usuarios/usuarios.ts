@@ -1,84 +1,87 @@
-import { Component, signal } from '@angular/core';
-import { DB } from '../db';
-import { CommonModule } from '@angular/common'; 
-import { FormsModule } from '@angular/forms'; 
+import { Component, OnInit } from '@angular/core';
+import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { User } from '../../models/user.model';
+import { UserService } from '../../services/user.service';
+import { NgFor, NgIf } from '@angular/common';
 
 @Component({
   selector: 'app-usuarios',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [NgIf, NgFor, ReactiveFormsModule],
   templateUrl: './usuarios.html',
-  styleUrls: ['./usuarios.css']
+  styleUrls: ['./usuarios.css'] 
 })
 
-export class Usuarios {
-  datos = new DB();
-  user = this.datos.users[0];
-  masde1 = false;
-  showList = false;
+export class Usuarios implements OnInit{
 
-  searchId: number | null = null;
+  users: User[] = [];
+  userForm!: FormGroup;
+  isEditing = false;
+  selectedUserId: number | null = null;
 
-  // Formulario unificado para agregar/editar
-  formUser = { id: 0, name: '', age: 0, email: '' };
-  editing = false; // Indica si estamos editando
+  constructor(private fb: FormBuilder,
+              private userService: UserService) 
+              {}
 
-  // Inicializar contador al cargar el componente
-  ngOnInit(): void {
-    this.contador();
-  }
-  contador() {
-    this.masde1 = this.datos.counUsers() > 0;
+  ngOnInit() {
+    this.initForm();
+    this.getUsers();
   }
 
-  searchById() {
-    if (!this.searchId) { alert('Ingresa un id válido.'); return; }
-    const found = this.datos.getById(this.searchId);
-    if (found) {
-      this.user = found;
-      this.searchId = null;
-      this.showList = false;
-    } else {
-      alert('Usuario no encontrado.');
-    }
+  initForm(): void {
+    this.userForm = this.fb.group({
+      nombre: ['', [Validators.required, Validators.minLength(3)]],
+      email: ['', [Validators.required, Validators.email]]
+    });
   }
 
-  mostrar() {
-    this.showList = !this.showList;
+  getUsers(): void {
+    this.userService.getUsers().subscribe((data: any) => {
+      this.users = data;
+    });
   }
 
-  addOrUpdateUser() {
-    if (!this.formUser.name || !this.formUser.age || !this.formUser.email) return;
+  onSubmit(): void {
+    if (this.userForm.invalid) return;
 
-    if (this.editing) {
-      // Editar usuario existente
-      this.datos.editUser(this.formUser.id, {
-        name: this.formUser.name,
-        age: this.formUser.age,
-        email: this.formUser.email
+    const formValue = this.userForm.value;
+
+    if (this.isEditing && this.selectedUserId) {
+      this.userService.updateUser(this.selectedUserId, formValue).subscribe(() => {
+        this.getUsers();
+        this.cancelEdit();
       });
-      this.editing = false;
     } else {
-      // Agregar nuevo usuario con ID automático
-      const newId = this.datos.users.length ? Math.max(...this.datos.users.map(u => u.id)) + 1 : 1;
-      const { name, age, email } = this.formUser;
-      this.datos.addUser({ id: newId, name, age, email });
-
+      this.userService.createUser(formValue).subscribe(() => {
+        this.getUsers();
+        this.userForm.reset();
+      });
     }
-
-    // Limpiar formulario
-    this.formUser = { id: 0, name: '', age: 0, email: '' };
-    this.contador();
   }
 
-  deleteUser(id: number) {
-    this.datos.deleteUser(id);
-    this.contador();
+  editUser(user: User): void {
+    this.userForm.patchValue(user);
+    this.isEditing = true;
+    this.selectedUserId = user.id;
   }
 
-  editUser(user: any) {
-    this.formUser = { ...user };
-    this.editing = true;
+  deleteUser(id: number): void {
+    this.userService.deleteUser(id).subscribe(() => {
+      this.getUsers();
+    });
   }
+
+  cancelEdit(): void {
+    this.userForm.reset();
+    this.isEditing = false;
+    this.selectedUserId = null;
+  }
+
 }
+
+
+
+
+
+
 
